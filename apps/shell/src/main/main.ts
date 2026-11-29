@@ -359,7 +359,7 @@ ipcMain.on("datum:layout:save", (_event, data: unknown) => saveLayout(data));
 ipcMain.handle("datum:agent:start", (_event, size: { cols: number; rows: number; kind?: unknown }) => {
   if (!handshake) return { ok: false, error: "сервер ещё не готов" };
   const kind = size.kind ?? "claude";
-  if (kind !== "claude" && kind !== "codex") {
+  if (kind !== "claude" && kind !== "codex" && kind !== "openclaw") {
     return { ok: false, error: "неизвестный агент" };
   }
   return agent.start(
@@ -489,7 +489,7 @@ async function createWindow(): Promise<void> {
     const answer = dialog.showMessageBoxSync(win, {
       type: "question",
       title: "Datum",
-      message: `${agent.kind === "codex" ? "Codex" : "Claude Code"} ещё работает`,
+      message: `${agent.kind === "codex" ? "Codex" : agent.kind === "openclaw" ? "OpenClaw" : "Claude Code"} ещё работает`,
       detail: "Закрытие окна остановит агента. Проект останется на диске. " +
         "Разговор можно продолжить командой возобновления сеанса.",
       buttons: ["Закрыть и остановить", "Остаться"],

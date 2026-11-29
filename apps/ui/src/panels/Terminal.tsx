@@ -2,7 +2,7 @@
  * Терминал со встроенным системным агентом.
  *
  * Datum не пишет своего агента, своего чата, своих диалогов разрешений и своего
- * управления сессиями. Здесь работает Claude Code или Codex со своими
+ * управления сессиями. Здесь работает Claude Code, Codex или OpenClaw со своими
  * настройками, навыками и механизмом разрешений. Окно только показывает его
  * вывод и передаёт нажатия.
  *
@@ -29,8 +29,8 @@ import "@xterm/xterm/css/xterm.css";
 import { useDoc } from "../store/doc";
 import { useUi } from "../store/ui";
 
-type AgentKind = "claude" | "codex";
-const AGENT_LABELS = { claude: "Claude Code", codex: "Codex" };
+type AgentKind = "claude" | "codex" | "openclaw";
+const AGENT_LABELS = { claude: "Claude Code", codex: "Codex", openclaw: "OpenClaw" };
 
 interface AgentBridge {
   start: (cols: number, rows: number, kind: AgentKind) => Promise<
@@ -249,7 +249,7 @@ export function TerminalPanel({ visible }: { visible: boolean }) {
             </div>
           </div>
           <div className="agent-intro-actions">
-            {(["claude", "codex"] as const).map((choice) => (
+            {(["claude", "codex", "openclaw"] as const).map((choice) => (
               <button
                 key={choice}
                 className={kind === choice ? "primary" : "ghost"}

@@ -1,5 +1,5 @@
 /**
- * Встроенные системные Claude Code и Codex.
+ * Встроенные системные Claude Code, Codex и OpenClaw.
  *
  * Datum запускает системный агент в терминале проекта. Его собственные
  * настройки и сессии работают как обычно:
@@ -7,7 +7,9 @@
  * механизм разрешений, история сессий. Datum в это не вмешивается.
  *
  * Claude Code получает временный `--mcp-config` и плагин Datum. Codex получает
- * настройку MCP через `-c` на время этого процесса. В обоих случаях MCP-клиент,
+ * настройку MCP через `-c` на время этого процесса. OpenClaw своего конфига на
+ * процесс не принимает, поэтому ему печатается готовое объявление (openclawHint).
+ * В любом случае MCP-клиент,
  * увидев путь к файлу рукопожатия, становится тонким
  * клиентом РАБОТАЮЩЕГО сервера — поэтому всё, что агент делает, идёт тем же
  * путём, что кнопка в окне, и видно немедленно.
@@ -31,11 +33,35 @@ export interface AgentEndpoint {
   project: string;
 }
 
-export type AgentKind = "claude" | "codex";
+export type AgentKind = "claude" | "codex" | "openclaw";
 const AGENTS = {
   claude: { label: "Claude Code", override: "DATUM_CLAUDE" },
   codex: { label: "Codex", override: "DATUM_CODEX" },
+  openclaw: { label: "OpenClaw", override: "DATUM_OPENCLAW" },
 } as const;
+
+/**
+ * Объявление для OpenClaw — строкой в терминал сеанса.
+ *
+ * Через `-c` (как у Codex) OpenClaw не настроить: его серверы объявлены в
+ * `~/.openclaw/openclaw.json` постоянно, и «временного конфига на процесс»
+ * у него нет. Поэтому Datum печатает готовый фрагмент, а человек вставляет
+ * его в свой файл. Путь рукопожатия меняется от сеанса к сеансу, так что
+ * печатать его надо каждый раз, а не один раз при установке.
+ */
+function openclawHint(python: string, handshake: string): string {
+  return [
+    "",
+    "\u001b[90m— OpenClaw: Datum — сервер MCP. Объявление для ~/.openclaw/openclaw.json:\u001b[0m",
+    `\u001b[90m  "mcp": { "servers": { "datum": {\u001b[0m`,
+    `\u001b[90m    "command": ${JSON.stringify(python)},\u001b[0m`,
+    `\u001b[90m    "args": ["-m", "datum.cli", "mcp", "--stdio"],\u001b[0m`,
+    `\u001b[90m    "env": { "DATUM_HANDSHAKE": ${JSON.stringify(handshake)} } } } }\u001b[0m`,
+    "\u001b[90m  Путь в env меняется от сеанса к сеансу. После вставки —\u001b[0m",
+    "\u001b[90m  `openclaw mcp doctor datum --probe`. Навык Datum — каталог plugin/.\u001b[0m",
+    "",
+  ].join("\r\n");
+}
 
 /** Куда класть временные файлы сеанса: как у Python-стороны. */
 function runtimeDir(): string {
@@ -108,6 +134,13 @@ export class Agent {
     );
 
     const args = ["-m", "datum.cli", "mcp", "--stdio"];
+    if (kind === "openclaw") {
+      // Своего конфига у OpenClaw нет: объявление — в его собственном файле,
+      // и рукопожатие приходит туда через env. Процессу аргументов не нужно —
+      // объявление печатается в терминал, а способ, которым открывается сам
+      // OpenClaw, зависит от того, где он живёт (см. openclawHint).
+      return { ok: true, args: [] };
+    }
     if (kind === "codex") {
       // Отдельное имя не смешивает stdio с пользовательским сервером `datum`.
       const settings = `mcp_servers.datum_window={command=${JSON.stringify(pythonExe)},` +
@@ -221,6 +254,11 @@ export class Agent {
     this.pty = pty;
     this.provider = kind;
     this.started = Date.now();
+    if (kind === "openclaw" && this.files[0]) {
+      // Подсказку пишем В ТЕРМИНАЛ, а не в stdout процесса: терминал —
+      // единственное место, которое человек в этот момент видит.
+      pty.write(openclawHint(pythonExe, this.files[0]));
+    }
 
     // Обработчики привязаны к СВОЕМУ процессу и своим файлам (идея из Kadr).
     // `stop` не ждёт смерти процесса: убитый claude может выйти уже после

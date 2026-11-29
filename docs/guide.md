@@ -27,7 +27,7 @@ Datum — инженерный ИИ-редактор: детали, сборки
 | Python **3.11** | бэкенд; замок зависимостей собран именно под 3.11 | да |
 | Node.js 22.12+ и npm | окно (Electron 44, Vite) | да |
 | компилятор C++, `make`, Python 3 | сборка нативного модуля терминала `node-pty` | да |
-| [Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex/cli/) или другой агент с MCP | работу ведёт агент; навык и критик входят в плагин Claude Code | да |
+| [Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex/cli/), [OpenClaw](https://openclaw.ai) или другой агент с MCP | работу ведёт агент; навык и критик входят в плагин Claude Code | да |
 | ElegooSlicer | нарезка из Datum (`datum slice`) | нет |
 
 Места на диске нужно около 2–3 ГБ: Electron, мешер fTetWild, MuJoCo и (на
@@ -119,10 +119,24 @@ Claude Code или Codex.
 
 **Подготовка.** Установите нужный CLI в той же системе, где работает Datum.
 Если Datum работает в WSL, установите и авторизуйте CLI внутри того же
-дистрибутива. Datum ищет `claude` или `codex` в `~/.local/bin` и `PATH`.
-Указать другой путь можно через `DATUM_CLAUDE` или `DATUM_CODEX`.
-Для входа в Codex выполните `codex login` в терминале. Во вкладке «Агент»
-нажмите «Запустить Claude Code» или «Запустить Codex».
+дистрибутива. Datum ищет `claude`, `codex` или `openclaw` в `~/.local/bin`
+и `PATH`. Указать другой путь можно через `DATUM_CLAUDE`, `DATUM_CODEX` или
+`DATUM_OPENCLAW`. Для входа в Codex выполните `codex login` в терминале.
+Во вкладке «Агент» нажмите «Запустить Claude Code», «Запустить Codex» или
+«Запустить OpenClaw».
+
+**OpenClaw отдельно.** Его серверы MCP объявлены в `~/.openclaw/openclaw.json`
+постоянно, поэтому «временного конфига на процесс» у него нет. Datum печатает
+в терминал готовый фрагмент объявления (с путём рукопожатия ЭТОГО сеанса) —
+его вставляют в `mcp.servers`, после чего проверяют
+`openclaw mcp doctor datum --probe`. Путь рукопожатия меняется от сеанса к
+сеансу: объявление печатается при каждом запуске, а не один раз при установке.
+Навык Datum лежит в `plugin/` и подключается к OpenClaw как обычный навык —
+его каталог `plugin/skills/datum` копируется в каталог навыков агента (у
+OpenClaw это `~/.openclaw/workspace/skills/`). Хуки плагина (`SessionStart`,
+`Stop`, `UserPromptSubmit`) — это хуки Claude Code; вне его те же самые
+команды (`datum session-brief`, `datum critic-gate stop|prompt`) зовутся
+вручную или средствами агента.
 
 **Как ставить задачу.** Говорите о замысле, а не о командах:
 
@@ -385,8 +399,9 @@ sudo chown root node_modules/electron/dist/chrome-sandbox
 sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 ```
 
-**Агент не запускается.** Проверьте, что `claude` или `codex` доступен в
-`PATH` или в `~/.local/bin` и что вход в выбранный CLI выполнен.
+**Агент не запускается.** Проверьте, что `claude`, `codex` или `openclaw`
+доступен в `PATH` или в `~/.local/bin` и что вход в выбранный CLI выполнен.
+Если не находится OpenClaw, проверьте `DATUM_OPENCLAW`.
 
 **Что-то ещё.** Журнал окна — `~/.local/state/datum/window.log`, состояние
 бэкенда — `datum status`. Issue с шагами повторения очень поможет.

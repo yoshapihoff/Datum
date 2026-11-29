@@ -18,6 +18,7 @@ interface FakePty {
   killed: boolean;
   command: string;
   args: string[];
+  written: string[];
   options: { cwd: string; env: Record<string, string> };
 }
 const spawned: FakePty[] = [];
@@ -26,14 +27,14 @@ vi.mock("node-pty", () => ({
   spawn: (command: string, args: string[], options: FakePty["options"]) => {
     const fake: FakePty = {
       pid: 1000 + spawned.length, data: () => {}, exit: () => {}, killed: false,
-      command, args, options,
+      command, args, written: [], options,
     };
     spawned.push(fake);
     return {
       pid: fake.pid,
       onData: (cb: (chunk: string) => void) => { fake.data = cb; },
       onExit: (cb: (e: { exitCode: number }) => void) => { fake.exit = (code) => cb({ exitCode: code }); },
-      write: () => {},
+      write: (data: string) => { fake.written.push(data); },
       resize: () => {},
       kill: () => { fake.killed = true; },
     };
@@ -134,6 +135,39 @@ describe("агент", () => {
     expect(agent.kind).toBe("codex");
     expect(agent.start(project, size, () => {}, () => {})).toMatchObject({ ok: true, kind: "codex" });
     expect(spawned).toHaveLength(1);
+    terminal.exit(0);
+    expect(agent.kind).toBeNull();
+    expect(sessionFiles()).toEqual([]);
+  });
+
+  it("запускает OpenClaw без своих аргументов и печатает объявление MCP", () => {
+    // Своего конфига у OpenClaw нет: объявление живёт в его файле, поэтому
+    // Datum печатает фрагмент в терминал, а путь рукопожатия меняется от
+    // сеанса к сеансу — значит, печать обязана быть каждый раз.
+    process.env.DATUM_OPENCLAW = process.execPath;
+    const agent = new Agent();
+    const project = { ...endpoint, token: "***", project: "/tmp/проект" };
+    expect(agent.start(project, size, () => {}, () => {}, "openclaw"))
+      .toEqual({ ok: true, kind: "openclaw" });
+
+    const [terminal] = spawned;
+    const [handshake] = sessionFiles().map((file) => path.join(runtime, "datum", file));
+    expect(sessionFiles()).toHaveLength(1);
+    expect(terminal.command).toBe(process.execPath);
+    expect(terminal.args).toEqual([]);
+    expect(terminal.options.env.DATUM_HANDSHAKE).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(handshake, "utf8"))).toMatchObject(project);
+
+    const hint = terminal.written.join("");
+    expect(hint).toContain("openclaw.json");
+    expect(hint).toContain('"mcp": { "servers": { "datum": {');
+    expect(hint).toContain('"args": ["-m", "datum.cli", "mcp", "--stdio"]');
+    expect(hint).toContain(`"DATUM_HANDSHAKE": ${JSON.stringify(handshake)}`);
+    expect(hint).toContain("openclaw mcp doctor datum --probe");
+    // Токен сервера в терминал не попадает — только путь к файлу.
+    expect(hint).not.toContain(project.token);
+
+    expect(agent.kind).toBe("openclaw");
     terminal.exit(0);
     expect(agent.kind).toBeNull();
     expect(sessionFiles()).toEqual([]);

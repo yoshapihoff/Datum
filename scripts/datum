@@ -85,10 +85,13 @@ fi
 { echo; echo "=== $(date '+%F %T') datum ${project[*]:-}"; } >>"$log"
 cd "$root"
 # Отрыв от терминала: setsid есть в Linux и нет в macOS — там хватает nohup.
+# BSD bash (macOS, 3.2) считает пустой массив несвязанным под `set -u`:
+# `"${project[@]}"` падает с «unbound variable», когда проект не назван.
+# `${project[@]+"${project[@]}"}` — штатный обход: разворачивается в ничто.
 if command -v setsid >/dev/null 2>&1; then
-  setsid -f "$electron" "$main" "${project[@]}" >>"$log" 2>&1 </dev/null
+  setsid -f "$electron" "$main" ${project[@]+"${project[@]}"} >>"$log" 2>&1 </dev/null
 else
-  nohup "$electron" "$main" "${project[@]}" >>"$log" 2>&1 </dev/null &
+  nohup "$electron" "$main" ${project[@]+"${project[@]}"} >>"$log" 2>&1 </dev/null &
 fi
 if [[ -t 1 ]]; then
   echo "Datum открывается${project:+: ${project[0]}}. Журнал окна: $log"

@@ -78,6 +78,58 @@ async def window_report(
     return _guard(run)
 
 
+@op("project_open", cli_name="open-in-window", group="проект",
+    title="Открыть проект в окне",
+    summary=("Открыть проект в ТОМ ЖЕ окне Datum, где человек сейчас работает. "
+             "Звать, когда проект создан заново (datum init) и человеку надо "
+             "его увидеть: окно переключится, прежний проект останется на диске. "
+             "Закрытое окно — отказ: тогда человек откроет сам через «Проекты…»."))
+async def project_open(
+    project: Project,
+) -> dict[str, Any]:
+    """Переключить окно на этот проект.
+
+    У окна нет канала «открой такой-то проект» для внешнего агента: смену
+    проекта делает оболочка Electron по IPC. Поэтому операция не переключает
+    окно сама, а объявляет НАМЕРЕНИЕ событием `window.open` — окно его
+    слушает и зовёт `switchProject` у себя. Так же устроен `window_show`.
+
+    Авторитет у агента здесь тот же, что у «показать»: он просит окно, а не
+    распоряжается им. Человек увидит переключение и вернётся к прежнему
+    проекту кнопкой «Проекты…» — окно не подменяет его выбор молча.
+    """
+    def run():
+        from datum.doc import window as W
+
+        root = Path(project).resolve()
+        if not (root / "datum.toml").is_file():
+            return _err(f"{root} — не проект Datum: нет datum.toml")
+
+        if not W.SERVING.get():
+            # Вызов мимо сервера окна (CLI, свой процесс MCP): пересылаем тому,
+            # чей сервер живёт в окне.
+            from datum.server.handshake import announced_all
+            from datum.tools.remote import Endpoint, _post, endpoint_alive
+
+            # Окно сейчас на другом проекте — искать по совпадению проекта
+            # нельзя: нужен любой живой сервер окна.
+            for h in announced_all():
+                candidate = Endpoint(h.port, h.token, h.project, h.pid)
+                if endpoint_alive(candidate):
+                    return _post(candidate, "project_open", {"project": str(root)})
+            return _err("окно Datum не открыто — открыть некому. "
+                        "Откройте проект через «Файл → Проекты…» (Ctrl+O)")
+
+        import time
+
+        payload = {"project": str(root)}
+        return {"ok": True, "project": str(root),
+                "events": [{"t": "window.open", "at": time.time(), **payload}],
+                "report": f"Окно переключается на «{root.name}»."}
+
+    return _guard(run)
+
+
 @op("window_state", cli_name="window", group="проект",
     title="Что сейчас в окне",
     summary=("Что видит человек в окне Datum: выделенная деталь, скрытые детали и "

@@ -28,7 +28,7 @@ __all__ = ["Job", "JobManager"]
 #: Виды событий, которые операция вправе прислать в своём результате.
 #: Всё служебное (`hello`, `job.*`, `error`) рассылает только сам сервер.
 PUBLISHABLE_EVENTS = frozenset({"geom.updated", "artifact", "log", "window.show",
-                                "sim.result", "build.progress"})
+                                "window.open", "sim.result", "build.progress"})
 #: Как часто сервер смотрит, не сообщила ли идущая операция о чём-то (`worker.emit`).
 EMIT_POLL_S = 0.2
 

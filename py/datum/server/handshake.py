@@ -133,6 +133,29 @@ def _alive(pid: int) -> bool:
     return True
 
 
+def announced_all() -> list[Handshake]:
+    """Все живые серверы, о которых есть объявления, — любой проект.
+
+    Нужно операции `project_open`: она просит окно переключиться, а окно
+    сейчас живёт на ДРУГОМ проекте, и поиск по совпадению проекта её бы
+    не нашёл. Живость по pid, окончательная проверка — запросом.
+    """
+    out: list[Handshake] = []
+    d = handshake_dir() / "servers"
+    if not d.is_dir():
+        return out
+    for f in sorted(d.glob("*.json")):
+        try:
+            h = read_handshake(f, remove=False)
+        except (OSError, ValueError, KeyError):
+            continue
+        if not _alive(h.pid):
+            f.unlink(missing_ok=True)
+            continue
+        out.append(h)
+    return out
+
+
 def announced(project: str | Path) -> list[Handshake]:
     """Объявления живых серверов этого проекта. Мёртвые попутно убираются.
 

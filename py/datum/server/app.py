@@ -178,13 +178,19 @@ def create_app(project: str | Path, *, security: ServerSecurity | None = None,
             given = args.get("project")
             if not given:
                 args["project"] = str(state.project)
-            elif Path(str(given)).resolve() != state.project:
+            elif (Path(str(given)).resolve() != state.project
+                  and spec.name != "project_open"):
+                # project_open — единственное исключение: его дело ровно в том,
+                # чтобы ОТКРЫТЬ другой проект в окне. Собой он ничего не
+                # собирает: возвращает событие `window.open`, а работу с
+                # дocument нового проекта дальше ведёт уже новый сервер.
                 return JSONResponse(
                     {"error": f"сервер открыт на проекте {state.project}, а запрошен "
                               f"{given}. Другой проект — другой сервер"},
                     status_code=400)
             else:
-                args["project"] = str(state.project)
+                if spec.name != "project_open":
+                    args["project"] = str(state.project)
         try:
             return validate_args(spec, args)
         except ArgumentsError as e:

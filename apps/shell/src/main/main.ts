@@ -188,11 +188,32 @@ function refreshProjects() {
   return listed.entries;
 }
 
-/** Путь по метке — только из списка, который оболочка составила сама. */
+/** Путь по метке — только из списка, который оболочка составила сама.
+ *
+ * Принимает и МЕТКУ (хеш пути), и сам ПУТЬ: агент (`project_open`) знает
+ * проект как путь, а окно — как метку. Путь всё равно сверяется со списком,
+ * который составила оболочка, поэтому чужой путь не откроется.
+ */
 function projectById(id: unknown): string | null {
-  if (typeof id !== "string") return null;
+  if (typeof id !== "string" || !id) return null;
   if (!projectPaths.has(id)) refreshProjects();
-  return projectPaths.get(id) ?? null;
+  const known = projectPaths.get(id);
+  if (known) return known;
+  if (!id.startsWith("/")) return null;
+  let want = "";
+  try {
+    want = fs.realpathSync(id);
+  } catch {
+    return null;
+  }
+  for (const dir of projectPaths.values()) {
+    try {
+      if (fs.realpathSync(dir) === want) return dir;
+    } catch {
+      /* каталог пропал — не наш */
+    }
+  }
+  return null;
 }
 
 function isCurrent(dir: string): boolean {

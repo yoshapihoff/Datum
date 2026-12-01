@@ -25,7 +25,7 @@
 import { create } from "zustand";
 
 import { listJobs, runOp, type JobRecord } from "../transport/client";
-import { chooseArchivePath } from "../transport/endpoint";
+import { chooseArchivePath, projectsBridge } from "../transport/endpoint";
 import type { DatumEvent } from "../transport/ws";
 import type { JointDTO } from "../viewport/joints";
 import type { SimNotice } from "../viewport/sim";
@@ -436,6 +436,21 @@ async function refreshIfChanged(): Promise<void> {
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let jobsTimer: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * Открыть проект в этом же окне по просьбе агента (`project_open` → `window.open`).
+ * Переключение делает оболочка: окно лишь просит её, как и с показом вида.
+ * Вне оболочки (окно открыто в браузере) делать нечего — тихо выходим.
+ */
+async function openProjectInWindow(path: string): Promise<void> {
+  const api = projectsBridge();
+  if (!api?.open) return;
+  try {
+    await api.open(path);
+  } catch {
+    /* окно занято сменой проекта или проект не открылся — человек увидит сам */
+  }
+}
+
 export const useDoc = create<DocState>((set, get) => ({
   project: "",
   projectName: "",
@@ -539,6 +554,14 @@ export const useDoc = create<DocState>((set, get) => ({
       // человек может быть посреди замера.
       const notice = parseNotice(event);
       if (notice) useSim.getState().announce(notice);
+      return;
+    }
+    if (event.t === "window.open") {
+      // Агент просит открыть ДРУГОЙ проект в этом же окне (`project_open`).
+      // Окно не подменяет выбор молча: переключение делает оболочка, и
+      // человек видит новый проект и вернётся через «Проекты…».
+      const wanted = String(event.project ?? "");
+      if (wanted) void openProjectInWindow(wanted);
       return;
     }
     if (event.t === "window.show") {

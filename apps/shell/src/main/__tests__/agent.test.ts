@@ -140,10 +140,10 @@ describe("агент", () => {
     expect(sessionFiles()).toEqual([]);
   });
 
-  it("запускает OpenClaw без своих аргументов и печатает объявление MCP", () => {
-    // Своего конфига у OpenClaw нет: объявление живёт в его файле, поэтому
-    // Datum печатает фрагмент в терминал, а путь рукопожатия меняется от
-    // сеанса к сеансу — значит, печать обязана быть каждый раз.
+  it("запускает OpenClaw без своих аргументов и ничего не печатает в терминал", () => {
+    // Своего конфига у OpenClaw нет: серверы объявлены постоянно в его
+    // openclaw.json. Рукопожатие этот сеанс создаёт, но в терминал ничего не
+    // пишет — иначе объявление оказывалось в поле ввода поверх TUI.
     process.env.DATUM_OPENCLAW = process.execPath;
     const agent = new Agent();
     const project = { ...endpoint, token: "***", project: "/tmp/проект" };
@@ -158,14 +158,12 @@ describe("агент", () => {
     expect(terminal.options.env.DATUM_HANDSHAKE).toBeUndefined();
     expect(JSON.parse(fs.readFileSync(handshake, "utf8"))).toMatchObject(project);
 
-    const hint = terminal.written.join("");
-    expect(hint).toContain("openclaw.json");
-    expect(hint).toContain('"mcp": { "servers": { "datum": {');
-    expect(hint).toContain('"args": ["-m", "datum.cli", "mcp", "--stdio"]');
-    expect(hint).toContain(`"DATUM_HANDSHAKE": ${JSON.stringify(handshake)}`);
-    expect(hint).toContain("openclaw mcp doctor datum --probe");
-    // Токен сервера в терминал не попадает — только путь к файлу.
-    expect(hint).not.toContain(project.token);
+    // Терминал — рабочий TUI агента: туда не должно попасть ни объявления,
+    // ни пути рукопожатия, ни токена.
+    const printed = terminal.written.join("");
+    expect(printed).toBe("");
+    expect(printed).not.toContain(handshake);
+    expect(printed).not.toContain(project.token);
 
     expect(agent.kind).toBe("openclaw");
     terminal.exit(0);

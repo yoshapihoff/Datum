@@ -16,6 +16,19 @@ from datum.tools.registry import Arg, op
 
 
 # ------------------------------------------------------------------ критик
+def _looks_like_project(root: Path) -> bool:
+    """Каталог проекта — одним ответом «да/нет», без объяснений причины.
+
+    Различать «нет каталога» и «нет `datum.toml`» в тексте отказа нельзя:
+    первое сообщало бы о существовании чужих путей (тот же ответ для
+    несуществующего и для чужого закрытого каталога).
+    """
+    try:
+        return (root / "datum.toml").is_file()
+    except OSError:                       # нет прав, слишком длинный путь и т.п.
+        return False
+
+
 @op("critic_verdict", cli_name="critic", group="проект", danger="mutates",
     title="Вердикт ИИ-критика",
     summary=("Записать итог независимого разбора проекта субагентом-критиком: "
@@ -103,8 +116,10 @@ async def project_open(
         from datum.doc import window as W
 
         root = Path(project).resolve()
-        if not (root / "datum.toml").is_file():
-            return _err(f"{root} — не проект Datum: нет datum.toml")
+        # Отказ не различает «нет каталога», «нет прав» и «нет datum.toml»:
+        # разница сообщала бы о существовании чужих путей, а пользы не несёт.
+        if not _looks_like_project(root):
+            return _err(f"{root} — не проект Datum: нужен каталог с datum.toml")
 
         if not W.SERVING.get():
             # Вызов мимо сервера окна (CLI, свой процесс MCP): пересылаем тому,
@@ -201,8 +216,8 @@ async def window_show(
         # воркера запрещена сеть, а пересылать серверу ей нужно). Детали —
         # из того, что окно само загрузило и сообщило; шарниры — из YAML.
         root = Path(project).resolve()
-        if not (root / "datum.toml").is_file():
-            return _err(f"{root} — не проект Datum: нет datum.toml")
+        if not _looks_like_project(root):
+            return _err(f"{root} — не проект Datum: нужен каталог с datum.toml")
         wanted = list(parts or [])
         if isolate and not wanted:
             return _err("isolate прячет всё, кроме parts, — а parts не названы")

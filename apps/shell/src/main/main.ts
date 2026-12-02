@@ -15,7 +15,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from "electron";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { Agent } from "./agent";
+import { AGENT_LABELS, Agent } from "./agent";
 import { ARCHIVE_SUFFIX, archiveFromArgv, unpackArchive } from "./archive";
 import { Backend, type Handshake } from "./backend";
 import { contextSize } from "./context";
@@ -200,12 +200,18 @@ function refreshProjects() {
  * `untitled/`, и открыть его по просьбе агента было нельзя. Чтение чужого
  * каталога операция и так допускает, а исполнения кода здесь нет.
  */
-function projectById(id: unknown): string | null {
+function projectById(id: unknown, allowPath = false): string | null {
   if (typeof id !== "string" || !id) return null;
   if (!projectPaths.has(id)) refreshProjects();
   const known = projectPaths.get(id);
   if (known) return known;
-  if (!id.startsWith("/")) return null;
+  // Путь принимается ТОЛЬКО там, где спросили (`allowPath`): открыть проект,
+  // которого ещё нет в списке (его только создал `datum init`), и прочитать
+  // его картинку/размер кеша. Для действий, которые меняют диск —
+  // clear-cache, rename, copy, — только метка из списка: иначе страница,
+  // собранная из кода проекта, могла бы попросить снести кеш или
+  // переименовать папку любого каталога с `datum.toml`.
+  if (!allowPath || !id.startsWith("/")) return null;
   let want = "";
   try {
     want = fs.realpathSync(id);
@@ -230,7 +236,7 @@ ipcMain.handle("datum:projects:list", async () => {
 });
 
 ipcMain.handle("datum:projects:thumb", (_event, id: unknown) => {
-  const dir = projectById(id);
+  const dir = projectById(id, true);
   if (!dir) return null;
   try {
     const file = thumbFile(dir);
@@ -241,7 +247,7 @@ ipcMain.handle("datum:projects:thumb", (_event, id: unknown) => {
 });
 
 ipcMain.handle("datum:projects:cache", async (_event, id: unknown) => {
-  const dir = projectById(id);
+  const dir = projectById(id, true);
   return dir ? cacheBytes(dir) : 0;
 });
 
@@ -258,7 +264,7 @@ ipcMain.handle("datum:projects:clear-cache", async (_event, id: unknown) => {
 });
 
 ipcMain.handle("datum:projects:open", async (_event, id: unknown) => {
-  const dir = projectById(id);
+  const dir = projectById(id, true);
   if (!dir) return { ok: false, error: "такого проекта в списке нет" };
   if (isCurrent(dir)) return { ok: true, error: "" };
   return switchProject(dir);
@@ -510,7 +516,7 @@ async function createWindow(): Promise<void> {
     const answer = dialog.showMessageBoxSync(win, {
       type: "question",
       title: "Datum",
-      message: `${agent.kind === "codex" ? "Codex" : agent.kind === "openclaw" ? "OpenClaw" : "Claude Code"} ещё работает`,
+      message: `${AGENT_LABELS[agent.kind ?? "claude"]} ещё работает`,
       detail: "Закрытие окна остановит агента. Проект останется на диске. " +
         "Разговор можно продолжить командой возобновления сеанса.",
       buttons: ["Закрыть и остановить", "Остаться"],

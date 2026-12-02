@@ -11,10 +11,15 @@
 
 from __future__ import annotations
 
+import re
+
 __all__ = ["DEFAULT_COLOR", "parse_color", "rgb255"]
 
 #: Серый по умолчанию: тот же, что у детали без цвета.
 DEFAULT_COLOR = "#9aa4b2"
+
+#: Цвет — ровно шесть шестнадцатеричных знаков, без знака и подчёркиваний.
+_HEX6 = re.compile(r"[0-9a-fA-F]{6}")
 
 
 def parse_color(color: str | None) -> str:
@@ -26,11 +31,9 @@ def parse_color(color: str | None) -> str:
     value = (color or "").strip().lstrip("#")
     if len(value) == 3:
         value = "".join(c * 2 for c in value)
-    if len(value) != 6:
-        return DEFAULT_COLOR
-    try:
-        int(value, 16)
-    except ValueError:
+    # `int(x, 16)` пропускает знак и подчёркивания («+fffff», «ff_fff»), поэтому
+    # проверка — ровно шесть шестнадцатеричных знаков.
+    if not _HEX6.fullmatch(value):
         return DEFAULT_COLOR
     return "#" + value.lower()
 

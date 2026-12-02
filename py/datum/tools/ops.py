@@ -52,6 +52,7 @@ from datum.tools.ops_models import (  # noqa: F401
 )
 from datum.tools.ops_window import (  # noqa: F401
     critic_verdict, window_report, window_state, SHOW_NOTE_MAX, window_show, scene_view,
+    project_open,
 )
 
 __all__ = ["open_project", "clear_project_cache"]

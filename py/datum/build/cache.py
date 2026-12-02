@@ -68,8 +68,10 @@ KERNEL_VERSION = _kernel_version()
 _MAGIC = b"DTMS"
 _FORMAT_VERSION = 1
 
-#: Как часто трогать `atime` записи кеша при попадании. Он нужен только для
-#: вытеснения по давности, а коммит на каждое попадание — транзакция WAL.
+#: Как часто трогать `objects.atime` при попадании в кеш. Вытесняет `gc()`
+#: именно по нему, а попадание в кеш — обычное дело: коммит на каждую деталь
+#: означал транзакцию WAL на ровном месте (на восемнадцати деталях —
+#: восемнадцать подряд).
 ATIME_TOUCH_S = 60.0
 
 
@@ -203,9 +205,16 @@ class BuildCache:
         path = self._path(digest, ext)
         if not path.is_file():
             return None
-        self._db.execute("UPDATE objects SET atime=? WHERE digest=? AND ext=?",
-                         (time.time(), digest, ext))
-        self._db.commit()
+        # `objects.atime` нужен вытеснению (`gc()`), а попадание в кеш —
+        # обычное дело: на проекте из восемнадцати деталей здесь было
+        # восемнадцать транзакций WAL подряд. Трогаем не чаще раза в минуту.
+        row = self._db.execute(
+            "SELECT atime FROM objects WHERE digest=? AND ext=?",
+            (digest, ext)).fetchone()
+        if row is None or time.time() - float(row[0]) > ATIME_TOUCH_S:
+            self._db.execute("UPDATE objects SET atime=? WHERE digest=? AND ext=?",
+                             (time.time(), digest, ext))
+            self._db.commit()
         return path.read_bytes()
 
     def blob_path(self, digest: str, ext: str) -> Path | None:
@@ -248,13 +257,9 @@ class BuildCache:
                 self._db.execute("DELETE FROM builds WHERE key=?", (key,))
                 self._db.commit()        # объект вычистили сборкой мусора — запись негодна
                 continue
-            # `atime` (для вытеснения по давности) трогаем не чаще раза в
-            # минуту: попадание в кеш — обычное дело, а коммит на каждую
-            # деталь означал транзакцию WAL на ровном месте (на проекте из
-            # восемнадцати деталей — восемнадцать подряд).
-            if time.time() - float(row[4]) > ATIME_TOUCH_S:
-                self._db.execute("UPDATE builds SET atime=? WHERE key=?", (time.time(), key))
-                self._db.commit()
+            # `builds.atime` не трогаем вовсе: вытесняет `gc()` по
+            # `objects.atime`, и запись в `builds.atime` была мёртвой, а
+            # коммит на каждое попадание — транзакцией WAL на ровном месте.
             return CachedBuild(part=row[0], key=key, digest=row[1],
                                reads=json.loads(row[2]), metrics=json.loads(row[3]),
                                created=row[4])

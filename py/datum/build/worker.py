@@ -425,6 +425,11 @@ def _die_with_parent(parent_pid: int) -> None:
     Родитель мог умереть и раньше, чем мы успели попросить, — поэтому сразу
     после просьбы сверяем, жив ли он.
     """
+    # Сверка ДО просьбы к ядру: `prctl` есть только в Linux, а если родитель
+    # умер раньше нас, выйти надо и на macOS — прежде проверка стояла ПОСЛЕ
+    # `return` не-Linux и на маке пропадала вместе с ним.
+    if os.getppid() != parent_pid:
+        os._exit(1)
     try:
         import ctypes
 
@@ -433,6 +438,7 @@ def _die_with_parent(parent_pid: int) -> None:
         libc.prctl(PR_SET_PDEATHSIG, int(signal.SIGKILL), 0, 0, 0)
     except Exception:                 # pragma: no cover — не Linux
         return
+    # И ещё раз после: родитель мог умереть между сверкой и просьбой.
     if os.getppid() != parent_pid:
         os._exit(1)
 

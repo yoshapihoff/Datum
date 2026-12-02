@@ -92,11 +92,15 @@ def engine_digest() -> str:
     return h.hexdigest()[:16]
 
 
-#: Список файлов `lib/` — один на проект до изменения каталога. Отпечаток
-#: проекта читается для КАЖДОЙ детали (`Project.build`), и на проекте из
-#: восемнадцати деталей это было восемнадцать обходов всего `lib/`.
-#: Ключ — корень и mtime каталога: создание и удаление файла его двигают.
-_LIB_FILES: dict[tuple[str, float], list[Path]] = {}
+#: Список файлов `lib/` — один на проект до изменения любого каталога в нём.
+#: Отпечаток проекта читается для КАЖДОЙ детали (`Project.build`), и на проекте
+#: из восемнадцати деталей это было восемнадцать обходов всего `lib/`.
+#:
+#: Ключ — mtime КАЖДОГО каталога, а не только `lib/`: mtime родителя не
+#: меняется, когда файл появляется в подкаталоге, и помощник из `lib/sub/`,
+#: добавленный после первого обхода, в список бы не попал — ровно та беда, от
+#: которой `project_code_digest` и защищает.
+_LIB_FILES: dict[tuple, list[Path]] = {}
 
 
 def _project_lib_files(root: str | Path) -> list[Path]:
@@ -104,14 +108,17 @@ def _project_lib_files(root: str | Path) -> list[Path]:
     if not lib.is_dir():
         return []
     try:
-        stamp = lib.stat().st_mtime
+        stamps = tuple(sorted(
+            (str(d.resolve()), d.stat().st_mtime) for d in lib.rglob("*") if d.is_dir()
+        ))
+        stamps += ((str(lib.resolve()), lib.stat().st_mtime),)
     except OSError:                              # pragma: no cover
         return []
-    key = (str(Path(root).resolve()), stamp)
+    key = (str(Path(root).resolve()),) + stamps
     cached = _LIB_FILES.get(key)
     if cached is None:
         cached = sorted(f for f in lib.rglob("*.py") if "__pycache__" not in f.parts)
-        if len(_LIB_FILES) > 16:                 # копилка не растёт: ключ — каталог
+        if len(_LIB_FILES) > 16:                 # копилка не растёт
             _LIB_FILES.clear()
         _LIB_FILES[key] = cached
     return cached

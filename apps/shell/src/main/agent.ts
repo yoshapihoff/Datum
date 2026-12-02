@@ -40,6 +40,13 @@ const AGENTS = {
   openclaw: { label: "OpenClaw", override: "DATUM_OPENCLAW" },
 } as const;
 
+/** Имена агентов для человека — одно место на всё окно. */
+export const AGENT_LABELS: Record<AgentKind, string> = {
+  claude: AGENTS.claude.label,
+  codex: AGENTS.codex.label,
+  openclaw: AGENTS.openclaw.label,
+};
+
 /** Куда класть временные файлы сеанса: как у Python-стороны. */
 function runtimeDir(): string {
   const base = process.env.XDG_RUNTIME_DIR || os.tmpdir();

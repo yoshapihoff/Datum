@@ -66,15 +66,11 @@ def _srgb_to_linear(channel: float) -> float:
 
 
 def _color_factor(color: str | None) -> list[float]:
-    value = (color or DEFAULT_COLOR).strip().lstrip("#")
-    if len(value) == 3:                       # краткая запись #abc
-        value = "".join(c * 2 for c in value)
-    if len(value) != 6:
-        value = DEFAULT_COLOR.lstrip("#")
-    try:
-        rgb = [int(value[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
-    except ValueError:
-        rgb = [int(DEFAULT_COLOR.lstrip("#")[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    # Разбор цвета — один на весь Datum (`datum.geom.colour`); здесь только
+    # перевод в линейную гамму, которой требует glTF.
+    from datum.geom.colour import rgb255
+
+    rgb = [channel / 255.0 for channel in rgb255(color or DEFAULT_COLOR)]
     return [round(_srgb_to_linear(c), 6) for c in rgb] + [1.0]
 
 

@@ -172,7 +172,10 @@ export function projectDirs(current: string, recent: string[], root: string = un
     names = [];
   }
   for (const name of names) {
-    if (!name.startsWith(".")) add(path.join(root, name));
+    // Корзина лежит рядом с «Без названия» и по признаку `datum.toml`
+    // выглядит проектом — её в списке проектов быть не должно.
+    if (name.startsWith(".") || path.join(root, name) === projectsTrashDir()) continue;
+    add(path.join(root, name));
   }
   return found;
 }
@@ -239,8 +242,7 @@ export async function cacheBytes(dir: string): Promise<number> {
   return total;
 }
 
-/** Очистить кеш НЕоткрытого проекта: он пересобирается при следующем открытии. */
-/** Куда уходит удалённый проект: корзина рядом с раскладкой, а не рядом с
+/** Куда уходит удалённый проект: рядом с данными Datum, а не рядом с
  *  проектом. Удаление обязано быть обратимым — папка проекта может содержать
  *  всё, что человек наработал, и «удалил и забыл» здесь недопустимо. */
 export function projectsTrashDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -255,10 +257,21 @@ export function projectsTrashDir(env: NodeJS.ProcessEnv = process.env): string {
  */
 export async function trashProject(dir: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
   const root = projectsTrashDir(env);
+  const here = path.resolve(dir);
+  // Корзину внутрь себя не переносят: при `trash` в `~/.local/share/datum`
+  // сам каталог корзины — «проект» по одному признаку (в нём есть папки с
+  // `datum.toml`), и `rename` уложил бы её внутрь себя. Из-за этого имя
+  // росло с каждой попыткой — `2026-…-2026-…-bike-wall-holder`.
+  if (here === path.resolve(root) || here.startsWith(path.resolve(root) + path.sep)) {
+    throw new Error("это корзина Datum, а не проект");
+  }
   await fs.promises.mkdir(root, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const target = path.join(root, `${stamp}-${path.basename(dir)}`);
-  await fs.promises.rename(dir, target);
+  // В имени — только имя папки: двойная метка времени в нём накапливалась
+  // при повторных удалениях и превращала имя в нечитаемую строку.
+  const bare = path.basename(here).replace(/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-/, "");
+  const target = path.join(root, `${stamp}-${bare}`);
+  await fs.promises.rename(here, target);
   return target;
 }
 

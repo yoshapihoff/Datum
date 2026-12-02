@@ -7,7 +7,7 @@
  * Переименование открытого проекта останавливает агента и переоткрывает
  * проект по новому пути — об этом сказано до нажатия.
  */
-import { Copy, FolderOpen, Pencil, Trash2, X } from "lucide-react";
+import { BrushCleaning, Copy, FolderOpen, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useUi } from "../store/ui";
@@ -26,6 +26,9 @@ export function ProjectsDialog() {
   const [edit, setEdit] = useState<Edit>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Какой проект ждёт подтверждения удаления. Удаление — в корзину, но это
+   *  всё же исчезновение из списка: промах мышью не должен молча уносить проект. */
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const urls = useRef<string[]>([]);
 
   const load = async () => {
@@ -238,20 +241,41 @@ export function ProjectsDialog() {
                     >
                       <Copy size={14} />
                     </button>
-                    {!entry.current && (
+                    {!entry.current && confirmDelete !== entry.id && (
                       <button
                         className="icon-button small danger"
                         data-action="delete"
                         title="Убрать проект в корзину Datum: папка переезжает целиком, вернуть можно руками"
                         aria-label={`Удалить ${entry.name}`}
                         disabled={busy}
-                        onClick={() => {
-                          const api = projectsBridge();
-                          if (api) void act(() => api.delete(entry.id), false);
-                        }}
+                        onClick={() => setConfirmDelete(entry.id)}
                       >
                         <Trash2 size={14} />
                       </button>
+                    )}
+                    {!entry.current && confirmDelete === entry.id && (
+                      <>
+                        <button
+                          className="chip-button danger"
+                          data-action="delete-confirm"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmDelete(null);
+                            const api = projectsBridge();
+                            if (api) void act(() => api.delete(entry.id), false);
+                          }}
+                        >
+                          Убрать
+                        </button>
+                        <button
+                          className="chip-button"
+                          data-action="delete-cancel"
+                          disabled={busy}
+                          onClick={() => setConfirmDelete(null)}
+                        >
+                          Отмена
+                        </button>
+                      </>
                     )}
                     {!entry.current && bytes !== undefined && bytes > 0 && (
                       <button
@@ -265,7 +289,7 @@ export function ProjectsDialog() {
                           if (api) void act(() => api.clearCache(entry.id), false);
                         }}
                       >
-                        <Trash2 size={14} />
+                        <BrushCleaning size={14} />
                       </button>
                     )}
                   </div>

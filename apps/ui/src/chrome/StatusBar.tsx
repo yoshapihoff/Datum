@@ -5,7 +5,7 @@
  * незамеренное, снимок не готов к печати, и это должно быть видно из любой
  * вкладки.
  */
-import { ChevronDown, Printer, Triangle } from "lucide-react";
+import { ChevronDown, Moon, Printer, Sun, Triangle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useDoc } from "../store/doc";
@@ -70,6 +70,8 @@ export function StatusBar() {
   const unknowns = info?.params?.blocking_unknowns ?? [];
   const printer = info?.printer;
   const state = AGENT[agent];
+  const theme = useUi((s) => s.theme);
+  const setTheme = useUi.getState().setTheme;
 
   return (
     <footer className="status">
@@ -125,6 +127,17 @@ export function StatusBar() {
           {printer.bed.join("×")}
         </span>
       )}
+      {/* Оформление — здесь, а не в меню: это привычка окна, как ширина панелей,
+          а не команда над проектом. Иконка показывает, во что переключишься. */}
+      <button
+        className="status-item"
+        data-status="theme"
+        title={theme === "dark" ? "Светлое оформление" : "Тёмное оформление"}
+        aria-label={theme === "dark" ? "Светлое оформление" : "Тёмное оформление"}
+        onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+      >
+        {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
+      </button>
     </footer>
   );
 }

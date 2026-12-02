@@ -109,6 +109,87 @@ code {
   color: var(--bright);
 }
 
+/* ============================================================ светлая тема
+   Та же мастерская днём: бумага вместо угля, тот же синий акцент, те же
+   смыслы у цвета — красное по-прежнему «плохо», зелёное «хорошо». Меняется
+   только подложка, поэтому всё оформление остаётся переменными, а светлая
+   тема переопределяет их одним блоком.
+
+   Не «инверсия»: инверсия сделала бы нависания бледно-розовыми, а тени —
+   белыми. Светлые тона подобраны отдельно и проверены на контраст текста. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f2f4f8;
+  --bg-2: #e9edf4;
+  --panel: #ffffff;
+  --panel-2: #f7f9fc;
+  --panel-3: #eef2f8;
+  --dock: #ffffff;
+  --line: #d8dfe9;
+  --line-2: #c4cedd;
+  --line-3: #a9b6c8;
+
+  --text: #1d2633;
+  --bright: #0a1018;
+  --dim: #5d6b7e;
+  --faint: #8b98aa;
+
+  --accent: #1668d6;
+  --accent-2: #0f56b8;
+  --accent-bright: #0a4a9e;
+  --accent-soft: rgba(22, 104, 214, 0.1);
+  --accent-line: rgba(22, 104, 214, 0.45);
+  --glow: 0 0 0 1px rgba(22, 104, 214, 0.35), 0 0 12px rgba(22, 104, 214, 0.16);
+  --glow-strong: 0 0 0 1px rgba(15, 86, 184, 0.5), 0 4px 16px rgba(15, 86, 184, 0.3);
+
+  --good: #128a4e;
+  --good-soft: rgba(18, 138, 78, 0.1);
+  --good-line: rgba(18, 138, 78, 0.3);
+  --bad: #cf2b3a;
+  --bad-soft: rgba(207, 43, 58, 0.09);
+  --bad-line: rgba(207, 43, 58, 0.3);
+  --warn: #a86a00;
+  --warn-soft: rgba(168, 106, 0, 0.1);
+  --warn-line: rgba(168, 106, 0, 0.3);
+  --info: #1668d6;
+
+  --shadow: 0 10px 26px rgba(23, 38, 61, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Верхняя и нижняя полосы — на бумаге, а не на угле. */
+:root[data-theme="light"] .menubar,
+:root[data-theme="light"] .status {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fb 100%);
+}
+:root[data-theme="light"] .status { background: #fbfcfe; }
+
+/* Сцена: мягкое светлое пятно в центре, без угольной виньетки. */
+:root[data-theme="light"] .viewport-host {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 38%, rgba(198, 216, 240, 0.5) 0%, rgba(226, 234, 245, 0.32) 45%, transparent 78%),
+    linear-gradient(180deg, #eef3fa 0%, #e7edf6 55%, #dde5f1 100%);
+}
+
+/* Миниатюры проектов — под сцену. */
+:root[data-theme="light"] .project-thumb { background: #e7edf6; }
+
+/* Подсказка о нависаниях: свет打量着 по-прежнему тёплый, но не «угольный». */
+:root[data-theme="light"] .overhang-note {
+  background: rgba(255, 252, 245, 0.96);
+  box-shadow: 0 8px 24px rgba(23, 38, 61, 0.14), 0 0 18px rgba(168, 106, 0, 0.06);
+}
+
+/* Главные кнопки: на светлом фоне синий чуть глубже. */
+:root[data-theme="light"] .button.primary,
+:root[data-theme="light"] .primary {
+  color: #fff;
+  background: linear-gradient(180deg, #2a7de6 0%, #1668d6 100%);
+}
+:root[data-theme="light"] .button.primary:hover {
+  background: linear-gradient(180deg, #3a8bf0 0%, #1e73e0 100%);
+}
+
 /* =============================================================== каркас */
 .frame {
   display: grid;

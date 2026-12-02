@@ -16,14 +16,18 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-/** Что помнится: ширины боковых панелей и высота нижней, в пикселях CSS. */
+/** Что помнится: ширины боковых панелей и высота нижней, в пикселях CSS,
+ *  и оформление окна (тёмное или светлое). */
 export interface SavedLayout {
   left?: number;
   right?: number;
   dock?: number;
+  theme?: "dark" | "light";
 }
 
 const KEYS = ["left", "right", "dock"] as const;
+/** Оформление — не число; допускается только известное значение. */
+const THEMES = ["dark", "light"] as const;
 /** Больше любого экрана: всё, что сверх, — не размер, а мусор в файле. */
 const MAX_PX = 20_000;
 
@@ -41,6 +45,10 @@ export function sanitizeLayout(data: unknown): SavedLayout {
     if (typeof value === "number" && Number.isFinite(value) && value > 0 && value <= MAX_PX) {
       out[key] = Math.round(value);
     }
+  }
+  const theme = (data as Record<string, unknown>).theme;
+  if (typeof theme === "string" && (THEMES as readonly string[]).includes(theme)) {
+    out.theme = theme as SavedLayout["theme"];
   }
   return out;
 }

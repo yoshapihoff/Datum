@@ -116,11 +116,27 @@ describe("размеры панелей", () => {
 
   it("запоминается только заданное человеком, и запомненное ставится обратно", () => {
     const ui = useUi.getState();
-    expect(ui.savedLayout()).toEqual({ dock: 250 });       // боковые — умолчание CSS
+    // Боковые — умолчание CSS; оформление помнится всегда, по умолчанию тёмное.
+    expect(ui.savedLayout()).toEqual({ dock: 250, theme: "dark" });
     ui.applyLayout({ left: 420, right: 610, dock: 333 });
-    expect(useUi.getState().savedLayout()).toEqual({ left: 420, right: 610, dock: 333 });
+    expect(useUi.getState().savedLayout()).toEqual({ left: 420, right: 610, dock: 333, theme: "dark" });
     ui.setLeftWidth(null);
-    expect(useUi.getState().savedLayout()).toEqual({ right: 610, dock: 333 });
+    expect(useUi.getState().savedLayout()).toEqual({ right: 610, dock: 333, theme: "dark" });
+  });
+
+  it("оформление помнится и ставится из раскладки", () => {
+    // Окно здесь не поднимается (нет `document` и `window`): проверяется
+    // состояние и то, что уходит в раскладку. Применение темы к разметке —
+    // одна строка атрибута, её смотрит живое окно.
+    const ui = useUi.getState();
+    ui.setTheme("light");
+    expect(useUi.getState().theme).toBe("light");
+    expect(useUi.getState().savedLayout()).toEqual({ dock: 250, theme: "light" });
+    ui.applyLayout({ theme: "dark" });
+    expect(useUi.getState().theme).toBe("dark");
+    // Неизвестное значение не ставится: оформление — из двух вариантов.
+    ui.applyLayout({ theme: "neon" as unknown as "dark" });
+    expect(useUi.getState().theme).toBe("dark");
   });
 
   it("испорченное в файле не ставится", () => {

@@ -291,6 +291,22 @@ export function menus(): { label: string; items: MenuItem[] }[] {
       ],
     },
     {
+      label: "Оформление",
+      items: [
+        {
+          label: "Тёмная мастерская",
+          checked: ui.theme === "dark",
+          onSelect: () => ui.setTheme("dark"),
+        },
+        {
+          label: "Светлая",
+          checked: ui.theme === "light",
+          onSelect: () => ui.setTheme("light"),
+          hint: "для светлой комнаты и проектора; деталь та же, свет другой",
+        },
+      ],
+    },
+    {
       label: "Справка",
       items: [{ label: "Клавиши", keys: "?", onSelect: () => ui.setKeysOpen(true) }],
     },

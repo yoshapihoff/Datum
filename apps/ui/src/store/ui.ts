@@ -13,6 +13,7 @@
 import { create } from "zustand";
 
 import { DOCK_DEFAULT, DOCK_MIN, PANEL_MIN } from "../chrome/layout";
+import { saveLayout } from "../transport/endpoint";
 import type { Tool } from "../viewport/measure";
 import type { PlaneName } from "../viewport/section";
 
@@ -35,11 +36,15 @@ export interface Notice {
   ms?: number;
 }
 
+/** Оформление окна: тёмная мастерская или светлая. */
+export type Theme = "dark" | "light";
+
 /** Что помнится между запусками (файл оболочки, `main/layout.ts`). */
 export interface SavedLayout {
   left?: number;
   right?: number;
   dock?: number;
+  theme?: Theme;
 }
 
 interface UiState {
@@ -54,6 +59,8 @@ interface UiState {
   leftWidth: number | null;
   rightWidth: number | null;
   agent: AgentState;
+  /** Оформление: тёмная по умолчанию — так окно и задумано. */
+  theme: Theme;
 
   tool: Tool;
   plane: PlaneName | null;
@@ -101,6 +108,8 @@ interface UiState {
   /** Что запомнить: только заданное человеком. */
   savedLayout: () => SavedLayout;
   setAgent: (state: AgentState) => void;
+  /** Сменить оформление; помнится вместе с раскладкой. */
+  setTheme: (theme: Theme) => void;
   /** Всё, кроме вьюпорта, — убрать; повторно — вернуть как было. */
   toggleFocus: () => void;
 
@@ -140,6 +149,7 @@ export const useUi = create<UiState>((set, get) => ({
   leftWidth: null,
   rightWidth: null,
   agent: "idle",
+  theme: "dark",
 
   tool: "none",
   plane: null,
@@ -174,15 +184,27 @@ export const useUi = create<UiState>((set, get) => ({
     if (ok(saved.left)) s.setLeftWidth(saved.left);
     if (ok(saved.right)) s.setRightWidth(saved.right);
     if (ok(saved.dock)) s.setDockHeight(saved.dock);
+    if (saved.theme === "light" || saved.theme === "dark") s.setTheme(saved.theme);
   },
   savedLayout: () => {
     const s = get();
-    const out: SavedLayout = { dock: s.dockHeight };
+    const out: SavedLayout = { dock: s.dockHeight, theme: s.theme };
     if (s.leftWidth !== null) out.left = s.leftWidth;
     if (s.rightWidth !== null) out.right = s.rightWidth;
     return out;
   },
   setAgent: (agent) => set({ agent }),
+  setTheme: (theme) => {
+    // Атрибут на <html>: всё оформление — переменные CSS, и светлая тема
+    // переопределяет их одним блоком, не трогая ни одного компонента.
+    // Проверка на `document` — для тестов: у них разметки нет вовсе, а
+    // хранилище обязано работать и без окна.
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.theme = theme;
+    }
+    set({ theme });
+    saveLayout(get().savedLayout());
+  },
   toggleFocus: () => {
     const s = get();
     const focused = !s.leftOpen && !s.rightOpen && !s.dockOpen;

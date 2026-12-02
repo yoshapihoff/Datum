@@ -58,6 +58,9 @@ interface ShellBridge {
 }
 
 function bridge(): ShellBridge | undefined {
+  // Окно вне оболочки (браузер) и тесты разметки: `window` может не быть
+  // вовсе — тогда моста нет, и это нормально, а не поломка.
+  if (typeof window === "undefined") return undefined;
   return (window as unknown as { datum?: ShellBridge }).datum;
 }
 

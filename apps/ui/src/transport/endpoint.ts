@@ -38,6 +38,8 @@ export interface ProjectsBridge {
   thumb: (id: string) => Promise<Uint8Array | null>;
   cache: (id: string) => Promise<number>;
   clearCache: (id: string) => Answer;
+  /** Убрать проект в корзину Datum (папка переезжает, не стирается). */
+  delete: (id: string) => Answer;
   open: (id: string, onOpening?: (name: string) => void) => Answer;
   rename: (id: string, name: string, onOpening?: (name: string) => void) => Answer;
   copy: (id: string, name: string, onOpening?: (name: string) => void) => Answer;

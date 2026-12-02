@@ -345,6 +345,13 @@ button.primary:hover:not(:disabled) {
   border-color: transparent;
 }
 .icon-button.small { width: 26px; height: 26px; }
+/* Удаление: красная — и только она. Держать её в цвете обычных кнопок значит
+   уравнять «переименовать» и «убрать проект». */
+.icon-button.danger:hover:not(:disabled) {
+  color: var(--bad);
+  background: var(--bad-soft);
+  border-color: var(--bad-line);
+}
 .icon-button:hover:not(:disabled) { background: var(--panel-3); border-color: var(--line-2); }
 .icon-button[aria-pressed="true"] {
   color: var(--accent-bright);

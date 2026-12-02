@@ -24,7 +24,7 @@ import { loadLayout, saveLayout } from "./layout";
 import { projectFromArgv } from "./paths";
 import {
   cacheBytes, clearCache, listProjects, loadRecent, projectCli, rememberRecent, replaceRecent,
-  thumbFile,
+  thumbFile, trashProject,
 } from "./projects";
 import { RestartBudget } from "./restarts";
 import { untitledProject } from "./untitled";
@@ -261,6 +261,29 @@ ipcMain.handle("datum:projects:clear-cache", async (_event, id: unknown) => {
   }
   await clearCache(dir);
   return { ok: true, error: "" };
+});
+
+/**
+ * Удалить проект из списка. Папка НЕ стирается: она переезжает в корзину
+ * Datum (`~/.local/share/datum/trash`, метка времени в имени), откуда её
+ * можно достать руками. Открытый проект не удаляется — его кеш и сервер в
+ * работе; человек сначала откроет другой.
+ */
+ipcMain.handle("datum:projects:delete", async (_event, id: unknown) => {
+  const dir = projectById(id);
+  if (!dir) return { ok: false, error: "такого проекта в списке нет" };
+  if (isCurrent(dir)) {
+    return { ok: false, error: "проект открыт — откройте другой, и удалите этот" };
+  }
+  let moved = "";
+  try {
+    moved = await trashProject(dir);
+  } catch (e) {
+    return { ok: false, error: `не удалось убрать в корзину: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  replaceRecent(dir, moved);
+  refreshProjects();
+  return { ok: true, error: "", trash: moved };
 });
 
 ipcMain.handle("datum:projects:open", async (_event, id: unknown) => {

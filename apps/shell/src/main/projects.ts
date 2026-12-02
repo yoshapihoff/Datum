@@ -240,6 +240,28 @@ export async function cacheBytes(dir: string): Promise<number> {
 }
 
 /** Очистить кеш НЕоткрытого проекта: он пересобирается при следующем открытии. */
+/** Куда уходит удалённый проект: корзина рядом с раскладкой, а не рядом с
+ *  проектом. Удаление обязано быть обратимым — папка проекта может содержать
+ *  всё, что человек наработал, и «удалил и забыл» здесь недопустимо. */
+export function projectsTrashDir(env: NodeJS.ProcessEnv = process.env): string {
+  const base = env.XDG_DATA_HOME || path.join(env.HOME || "", ".local", "share");
+  return path.join(base, "datum", "trash");
+}
+
+/**
+ * Убрать проект в корзину `projectsTrashDir()`. Папка не удаляется, а
+ * переносится: имя — со временем, чтобы два проекта с одним названием не
+ * затёрли друг друга.
+ */
+export async function trashProject(dir: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const root = projectsTrashDir(env);
+  await fs.promises.mkdir(root, { recursive: true, mode: 0o700 });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const target = path.join(root, `${stamp}-${path.basename(dir)}`);
+  await fs.promises.rename(dir, target);
+  return target;
+}
+
 export async function clearCache(dir: string): Promise<void> {
   await fs.promises.rm(path.join(dir, ".datum", "cache"), { recursive: true, force: true });
 }

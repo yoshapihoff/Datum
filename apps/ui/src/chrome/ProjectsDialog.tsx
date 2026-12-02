@@ -238,6 +238,21 @@ export function ProjectsDialog() {
                     >
                       <Copy size={14} />
                     </button>
+                    {!entry.current && (
+                      <button
+                        className="icon-button small danger"
+                        data-action="delete"
+                        title="Убрать проект в корзину Datum: папка переезжает целиком, вернуть можно руками"
+                        aria-label={`Удалить ${entry.name}`}
+                        disabled={busy}
+                        onClick={() => {
+                          const api = projectsBridge();
+                          if (api) void act(() => api.delete(entry.id), false);
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                     {!entry.current && bytes !== undefined && bytes > 0 && (
                       <button
                         className="icon-button small"

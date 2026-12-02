@@ -48,6 +48,9 @@ contextBridge.exposeInMainWorld("datum", {
     cache: (id: string) => ipcRenderer.invoke("datum:projects:cache", id) as Promise<number>,
     clearCache: (id: string) =>
       ipcRenderer.invoke("datum:projects:clear-cache", id) as Promise<{ ok: boolean; error: string }>,
+    /** Убрать проект в корзину Datum: папка переезжает, а не стирается. */
+    delete: (id: string) =>
+      ipcRenderer.invoke("datum:projects:delete", id) as Promise<{ ok: boolean; error: string }>,
     open: (id: string, onOpening?: (name: string) => void) =>
       opening("datum:projects:open", onOpening, id),
     rename: (id: string, name: string, onOpening?: (name: string) => void) =>

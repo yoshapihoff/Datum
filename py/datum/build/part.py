@@ -92,6 +92,31 @@ def engine_digest() -> str:
     return h.hexdigest()[:16]
 
 
+#: Список файлов `lib/` — один на проект до изменения каталога. Отпечаток
+#: проекта читается для КАЖДОЙ детали (`Project.build`), и на проекте из
+#: восемнадцати деталей это было восемнадцать обходов всего `lib/`.
+#: Ключ — корень и mtime каталога: создание и удаление файла его двигают.
+_LIB_FILES: dict[tuple[str, float], list[Path]] = {}
+
+
+def _project_lib_files(root: str | Path) -> list[Path]:
+    lib = Path(root) / "lib"
+    if not lib.is_dir():
+        return []
+    try:
+        stamp = lib.stat().st_mtime
+    except OSError:                              # pragma: no cover
+        return []
+    key = (str(Path(root).resolve()), stamp)
+    cached = _LIB_FILES.get(key)
+    if cached is None:
+        cached = sorted(f for f in lib.rglob("*.py") if "__pycache__" not in f.parts)
+        if len(_LIB_FILES) > 16:                 # копилка не растёт: ключ — каталог
+            _LIB_FILES.clear()
+        _LIB_FILES[key] = cached
+    return cached
+
+
 def project_code_digest(pdef: "PartDef | None", root: str | Path | None) -> str:
     """Отпечаток кода ПРОЕКТА, от которого зависит деталь: тело функции, файл
     детали целиком и все модули `lib/`.
@@ -118,9 +143,7 @@ def project_code_digest(pdef: "PartDef | None", root: str | Path | None) -> str:
         own = None
     files = [Path(own)] if own else []
     if root is not None:
-        lib = Path(root) / "lib"
-        if lib.is_dir():
-            files += sorted(f for f in lib.rglob("*.py") if "__pycache__" not in f.parts)
+        files += _project_lib_files(root)
     for f in files:
         try:
             data = f.read_bytes()

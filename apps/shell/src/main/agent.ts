@@ -113,8 +113,12 @@ export class Agent {
     const args = ["-m", "datum.cli", "mcp", "--stdio"];
     if (kind === "openclaw") {
       // Своего конфига у OpenClaw нет: его серверы MCP объявлены постоянно
-      // в ~/.openclaw/openclaw.json. Рукопожатие этот сеанс создаёт всё
-      // равно — путь к нему печатает `datum mcp-config`, если он понадобится.
+      // в ~/.openclaw/openclaw.json, и «временного конфига на процесс» он не
+      // принимает. Аргументов процессу не нужно.
+      //
+      // Рукопожатие сеанса при этом создаётся: файл лежит в рантайм-каталоге
+      // Datum, и его путь — тот, что печатает `datum` в подсказке для
+      // ~/.openclaw/openclaw.json (см. guide.md, «OpenClaw отдельно»).
       return { ok: true, args: [] };
     }
     if (kind === "codex") {

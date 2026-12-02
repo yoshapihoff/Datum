@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from datum.server.events import EventHub
 from datum.server.jobs import JobManager
@@ -143,8 +143,8 @@ def create_app(project: str | Path, *, security: ServerSecurity | None = None,
         path = asset_path(state.ui, name)
         if path is None:
             return JSONResponse({"error": "нет такого файла окна"}, status_code=404)
-        return Response(
-            path.read_bytes(),
+        return FileResponse(
+            path,
             media_type=UI_MEDIA.get(path.suffix, "application/octet-stream"),
             # Vite вписывает отпечаток в имя файла, поэтому навсегда.
             headers={"Cache-Control": "public, max-age=31536000, immutable"})
@@ -154,7 +154,7 @@ def create_app(project: str | Path, *, security: ServerSecurity | None = None,
         path = state.ui / "favicon.ico"
         if not path.is_file():
             return Response(status_code=204)
-        return Response(path.read_bytes(), media_type="image/vnd.microsoft.icon")
+        return FileResponse(path, media_type="image/vnd.microsoft.icon")
 
     # ------------------------------------------------------------ операции
     @app.get("/api/ops")
@@ -281,8 +281,13 @@ def create_app(project: str | Path, *, security: ServerSecurity | None = None,
         path = state.objects_dir / digest[:2] / name
         if not path.is_file():
             return JSONResponse({"error": "нет такого объекта"}, status_code=404)
-        return Response(
-            content=path.read_bytes(),
+        # Потоком, а не в память: GLB со сцены бывает в десятки мегабайт, и
+        # копия на каждый запрос — это память сервера впустую. Заодно
+        # `FileResponse` умеет `If-None-Match`/`Range`: повторный запрос
+        # отдаётся без тела. Имя объекта — отпечаток содержимого, поэтому
+        # кеш навсегда.
+        return FileResponse(
+            path,
             media_type=_MEDIA.get(ext, "application/octet-stream"),
             headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
@@ -303,7 +308,7 @@ def create_app(project: str | Path, *, security: ServerSecurity | None = None,
         # попадают в журналы и историю, а токен — это ключ от сервера.
         try:
             first = await asyncio.wait_for(ws.receive_json(), timeout=10.0)
-        except (asyncio.TimeoutError, Exception):
+        except Exception:                         # ожидание токена, обрыв, кривой кадр
             await ws.close(code=4401, reason="не дождались токена")
             return
         # Первый кадр обязан быть объектом: `[]` или строка давали

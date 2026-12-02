@@ -29,6 +29,16 @@ __all__ = ["Job", "JobManager"]
 #: Всё служебное (`hello`, `job.*`, `error`) рассылает только сам сервер.
 PUBLISHABLE_EVENTS = frozenset({"geom.updated", "artifact", "log", "window.show",
                                 "window.open", "sim.result", "build.progress"})
+
+#: Что вправе прислать САМА ОПЕРАЦИЯ по ходу работы (`worker.emit`). Здесь нет
+#: `window.open`: скрипт детали (`parts/*.py`, `lib/`) исполняется в воркере и
+#: импорт `datum` ему разрешён — значит `datum.build.worker.emit({"t": ...})`
+#: доступен. `window.show` меняет только вид и беду не делает, а `window.open`
+#: переключает ДОКУМЕНТ: чужой скрипт выдернул бы человека из его проекта.
+#: Из результата операции `window.open` по-прежнему публикуется — результат
+#: возвращает код Datum, а не скрипт проекта.
+EMITTABLE_EVENTS = frozenset({"geom.updated", "artifact", "log", "window.show",
+                              "sim.result", "build.progress"})
 #: Как часто сервер смотрит, не сообщила ли идущая операция о чём-то (`worker.emit`).
 EMIT_POLL_S = 0.2
 
@@ -61,6 +71,10 @@ class Job:
     #: События, уже разосланные по ходу работы (`worker.emit`), — чтобы не повторять
     #: их, когда они же придут в результате.
     _emitted: set = field(default_factory=set, repr=False)
+    #: Итог задания уже объявлен (`job.done` / `job.failed` / `job.cancelled`):
+    #: отменённая задача доходит до общего `finally`, и без этого флага лента
+    #: получала два одинаковых «задание отменено».
+    _terminal_announced: bool = field(default=False, repr=False)
 
     @property
     def ms(self) -> float:
@@ -213,16 +227,21 @@ class JobManager:
             # События самой операции идут ПЕРЕД «задание готово»: окну полезнее
             # получить геометрию до того, как ему скажут, что всё кончилось.
             self._republish(job)
-            self.hub.publish(f"job.{job.status}", job=job.id, op=spec.name,
-                             actor=job.actor, ms=round(job.ms, 1),
-                             error=(job.result or {}).get("error"))
+            # Отмена могла уже объявить `job.cancelled` сама (`cancel()`): у
+            # неизолированной операции отменённая задача доходит досюда, и без
+            # этой проверки лента получала `job.cancelled` дважды.
+            if not job._terminal_announced:
+                job._terminal_announced = True
+                self.hub.publish(f"job.{job.status}", job=job.id, op=spec.name,
+                                 actor=job.actor, ms=round(job.ms, 1),
+                                 error=(job.result or {}).get("error"))
 
     def _publish_emitted(self, job: "Job", tail: "_EmitTail") -> None:
         """Разослать то, о чём операция сообщила по ходу работы. Вид события
         сверяется с тем же списком, что у событий из результата."""
         for event in tail.read():
             kind = str(event.get("t", ""))
-            if kind not in PUBLISHABLE_EVENTS:
+            if kind not in EMITTABLE_EVENTS:
                 continue
             job._emitted.add(_event_key(event))
             self.hub.publish(kind, job=job.id, actor=job.actor,
@@ -267,6 +286,7 @@ class JobManager:
             job._task.cancel()
             job.status = "cancelled"
             job.finished = time.time()
+            job._terminal_announced = True
             self.hub.publish("job.cancelled", job=job.id, op=job.op, actor=job.actor)
             return True
         return False                              # pragma: no cover

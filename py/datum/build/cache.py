@@ -68,6 +68,10 @@ KERNEL_VERSION = _kernel_version()
 _MAGIC = b"DTMS"
 _FORMAT_VERSION = 1
 
+#: Как часто трогать `atime` записи кеша при попадании. Он нужен только для
+#: вытеснения по давности, а коммит на каждое попадание — транзакция WAL.
+ATIME_TOUCH_S = 60.0
+
 
 # ------------------------------------------------------------------ сериализация
 def solid_to_bytes(solid) -> bytes:
@@ -244,8 +248,13 @@ class BuildCache:
                 self._db.execute("DELETE FROM builds WHERE key=?", (key,))
                 self._db.commit()        # объект вычистили сборкой мусора — запись негодна
                 continue
-            self._db.execute("UPDATE builds SET atime=? WHERE key=?", (time.time(), key))
-            self._db.commit()
+            # `atime` (для вытеснения по давности) трогаем не чаще раза в
+            # минуту: попадание в кеш — обычное дело, а коммит на каждую
+            # деталь означал транзакцию WAL на ровном месте (на проекте из
+            # восемнадцати деталей — восемнадцать подряд).
+            if time.time() - float(row[4]) > ATIME_TOUCH_S:
+                self._db.execute("UPDATE builds SET atime=? WHERE key=?", (time.time(), key))
+                self._db.commit()
             return CachedBuild(part=row[0], key=key, digest=row[1],
                                reads=json.loads(row[2]), metrics=json.loads(row[3]),
                                created=row[4])

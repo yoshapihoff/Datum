@@ -71,10 +71,9 @@ def _camera(toward, up) -> _Camera:
 
 
 def _hex(color: str) -> np.ndarray:
-    c = color.lstrip("#")
-    if len(c) != 6:
-        return np.array([154.0, 164.0, 178.0])
-    return np.array([int(c[i:i + 2], 16) for i in (0, 2, 4)], float)
+    from datum.geom.colour import rgb255
+
+    return np.array(rgb255(color), float)
 
 
 def _feature_edges(verts: np.ndarray, faces: np.ndarray):

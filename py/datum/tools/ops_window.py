@@ -83,7 +83,8 @@ async def window_report(
     summary=("Открыть проект в ТОМ ЖЕ окне Datum, где человек сейчас работает. "
              "Звать, когда проект создан заново (datum init) и человеку надо "
              "его увидеть: окно переключится, прежний проект останется на диске. "
-             "Закрытое окно — отказ: тогда человек откроет сам через «Проекты…»."))
+             "Закрытое окно — отказ; несколько окон — тоже отказ (какое из них "
+             "ваше, отсюда не видно): тогда человек откроет сам через «Проекты…»."))
 async def project_open(
     project: Project,
 ) -> dict[str, Any]:
@@ -111,14 +112,29 @@ async def project_open(
             from datum.server.handshake import announced_all
             from datum.tools.remote import Endpoint, _post, endpoint_alive
 
-            # Окно сейчас на другом проекте — искать по совпадению проекта
-            # нельзя: нужен любой живой сервер окна.
+            # Порядок выбора окна:
+            #   1. окно, где уже открыт ЭТОТ проект (переключения не будет);
+            #   2. единственное живое окно;
+            #   3. окон несколько — честный отказ: какое из них «то, где
+            #      человек», отсюда не видно, а угадывать нельзя — смена
+            #      проекта тяжёлая и снимает агента.
+            live = []
             for h in announced_all():
                 candidate = Endpoint(h.port, h.token, h.project, h.pid)
-                if endpoint_alive(candidate):
+                if not endpoint_alive(candidate):
+                    continue
+                if Path(h.project).resolve() == root:
                     return _post(candidate, "project_open", {"project": str(root)})
-            return _err("окно Datum не открыто — открыть некому. "
-                        "Откройте проект через «Файл → Проекты…» (Ctrl+O)")
+                live.append((candidate, h.project))
+            if not live:
+                return _err("окно Datum не открыто — открыть некому. "
+                            "Откройте проект через «Файл → Проекты…» (Ctrl+O)")
+            if len(live) > 1:
+                names = ", ".join(f"«{Path(p).name}»" for _, p in live)
+                return _err(f"открыто несколько окон Datum ({names}) — какое из них "
+                            f"ваше, отсюда не видно. Откройте проект в нужном окне "
+                            f"через «Файл → Проекты…» (Ctrl+O)")
+            return _post(live[0][0], "project_open", {"project": str(root)})
 
         import time
 
@@ -291,6 +307,7 @@ async def scene_view(
     from datum.build.imported import imported_names, result_path, used_by
     from datum.checks.motion import direction as parse_direction
     from datum.doc import window as W
+    from datum.geom.colour import rgb255
     from datum.geom.convert import vertices_faces
     from datum.geom.repair import load_mesh
     from datum.viz.render import render_views
@@ -311,7 +328,9 @@ async def scene_view(
             nonlocal offset
             verts.append(np.asarray(v, float))
             faces.append(np.asarray(f, np.int64) + offset)
-            rgb = [int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+            # Цвет разбирает один общий код (`geom.colour`): прежде `#f00`
+            # роняло `scene_view` с ValueError, хотя GLB рисовал ту же деталь.
+            rgb = list(rgb255(color))
             colors.append(np.tile(rgb, (len(f), 1)))
             creases.append(np.full(len(f), edges))
             offset += len(v)

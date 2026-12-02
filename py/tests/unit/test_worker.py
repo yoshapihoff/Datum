@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import signal
+import sys
 import subprocess
 import time
 
@@ -17,6 +18,22 @@ from datum.build.worker import (BuildWorker, LimitTooLow, WorkerLimits, _mb,
                                 current_vsize_mb, run_in_worker, stage)
 
 FAST = WorkerLimits(wall_seconds=20.0, grace_seconds=0.5)
+
+#: Пределы адресного пространства. На macOS `RLIMIT_AS` не работает: ядро
+#: принимает `setrlimit` у родителя, но потомок от него не умирает — проверил
+#: на macOS 12 (`getrlimit` отдаёт RLIM_INFINITY, `setrlimit` с конечным
+#: значением падает с ValueError). Тесты пределов проверяют именно отказ по
+#: памяти, и без работающего RLIMIT_AS проверять нечего — они не «сломаны», им
+#: нечего измерять. На Linux работают как прежде.
+memory_limits = pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="RLIMIT_AS на macOS не ограничивает память — предела не создать")
+
+#: `procfs`. Замер виртуального пространства и проверка «воркер умер вместе с
+#: родителем» читают `/proc/<pid>/…`: на macOS этого каталога нет вовсе.
+procfs = pytest.mark.skipif(
+    not os.path.isdir("/proc"),
+    reason="нужен /proc: на macOS этого каталога нет")
 
 
 # ------------------------------------------------------------------ обычный ход
@@ -49,6 +66,7 @@ def test_exception_becomes_a_result_not_a_crash():
 
 
 # ------------------------------------------------------------------ пределы
+@memory_limits
 def test_memory_limit_is_enforced():
     """Предел берётся с запасом над уже занятым — иначе сорвётся сам запуск."""
     def job():
@@ -172,6 +190,7 @@ def test_hard_crash_is_reported_not_propagated():
     assert "ядро" in out.message
 
 
+@memory_limits
 def test_a_crash_at_the_memory_limit_is_called_lack_of_memory():
     """Отказанный malloc в native-коде — это SIGSEGV, а не MemoryError.
 
@@ -309,6 +328,7 @@ def test_whole_process_group_is_killed():
 
 
 # ------------------------------------------------------------------ чистота
+@memory_limits
 def test_no_temp_files_left_even_when_the_child_is_killed():
     """Потомка могли убить посреди записи — рядом остаётся result.bin.tmp.
 
@@ -341,6 +361,7 @@ def test_no_zombies_left():
 
 
 # ------------------------------------------------------------------ пол предела
+@memory_limits
 def test_limit_below_the_interpreter_footprint_is_refused():
     """Предел ниже уже занятого — не ограничение, а гарантированный сбой.
 
@@ -353,6 +374,7 @@ def test_limit_below_the_interpreter_footprint_is_refused():
         BuildWorker(_ok, limits=WorkerLimits(memory_mb=64)).start()
 
 
+@procfs
 def test_current_footprint_is_measurable():
     mb = current_vsize_mb()
     assert mb > 10, "должно читаться из /proc/self/status"
@@ -410,6 +432,7 @@ def test_the_limit_is_resolved_at_start_not_at_construction(monkeypatch):
 
 
 # ------------------------------------------------ воркер не переживает родителя
+@procfs
 def test_a_worker_dies_with_its_parent(tmp_path):
     """Своя группа процессов отрывала воркер от терминала: после `timeout` или
     `Ctrl-C` командная строка умирала, а сборка жила дальше с ppid 1 и жгла

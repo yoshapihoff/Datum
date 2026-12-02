@@ -191,8 +191,14 @@ function refreshProjects() {
 /** Путь по метке — только из списка, который оболочка составила сама.
  *
  * Принимает и МЕТКУ (хеш пути), и сам ПУТЬ: агент (`project_open`) знает
- * проект как путь, а окно — как метку. Путь всё равно сверяется со списком,
- * который составила оболочка, поэтому чужой путь не откроется.
+ * проект как путь, а окно — как метку.
+ *
+ * Путь проходит по тому же признаку проекта, что и в списке: каталог
+ * существует и в нём лежит `datum.toml`. Одного этого признака списку и
+ * хватает (`projectDirs`), а «только из списка» ломало главный сценарий:
+ * проект, созданный `datum init ~/новый`, ещё не в недавних и не под
+ * `untitled/`, и открыть его по просьбе агента было нельзя. Чтение чужого
+ * каталога операция и так допускает, а исполнения кода здесь нет.
  */
 function projectById(id: unknown): string | null {
   if (typeof id !== "string" || !id) return null;
@@ -203,17 +209,11 @@ function projectById(id: unknown): string | null {
   let want = "";
   try {
     want = fs.realpathSync(id);
+    if (!fs.statSync(path.join(want, "datum.toml")).isFile()) return null;
   } catch {
     return null;
   }
-  for (const dir of projectPaths.values()) {
-    try {
-      if (fs.realpathSync(dir) === want) return dir;
-    } catch {
-      /* каталог пропал — не наш */
-    }
-  }
-  return null;
+  return want;
 }
 
 function isCurrent(dir: string): boolean {

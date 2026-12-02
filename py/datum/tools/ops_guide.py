@@ -40,7 +40,9 @@ _WORDS = {"+Z": "снизу вверх", "-Z": "сверху вниз", "+X": "�
 
 
 def _rgb(colour: str) -> list[int]:
-    return [int(colour.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    from datum.geom.colour import rgb255
+
+    return list(rgb255(colour))
 
 
 def _is_grey(colour: str) -> bool:

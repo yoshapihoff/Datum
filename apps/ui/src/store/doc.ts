@@ -441,13 +441,21 @@ let jobsTimer: ReturnType<typeof setTimeout> | null = null;
  * Переключение делает оболочка: окно лишь просит её, как и с показом вида.
  * Вне оболочки (окно открыто в браузере) делать нечего — тихо выходим.
  */
+/** Показ проекта старше — не просьба, а повтор: сервер досылает пропущенное
+ *  после переподключения. Тот же порог, что у показа вида (`SHOW_FRESH_S`). */
+const OPEN_FRESH_S = 15;
+
 async function openProjectInWindow(path: string): Promise<void> {
   const api = projectsBridge();
   if (!api?.open) return;
   try {
-    await api.open(path);
-  } catch {
-    /* окно занято сменой проекта или проект не открылся — человек увидит сам */
+    const done = await api.open(path);
+    if (done && done.ok === false && done.error) {
+      // Отказ не прячем: иначе операция говорит «переключаю», а окно молчит.
+      console.warn(`Datum: проект не открылся — ${done.error}`);
+    }
+  } catch (e) {
+    console.warn(`Datum: проект не открылся — ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -560,8 +568,16 @@ export const useDoc = create<DocState>((set, get) => ({
       // Агент просит открыть ДРУГОЙ проект в этом же окне (`project_open`).
       // Окно не подменяет выбор молча: переключение делает оболочка, и
       // человек видит новый проект и вернётся через «Проекты…».
+      //
+      // Свежесть — как у показа вида: сервер досылает пропущенные события
+      // после переподключения, и отставшее переключение выдернуло бы
+      // человека из проекта, в котором он давно работает. Смена проекта —
+      // самое тяжёлое действие окна, повторять её по реплею нельзя.
+      const at = Number(event.at);
       const wanted = String(event.project ?? "");
-      if (wanted) void openProjectInWindow(wanted);
+      if (wanted && Number.isFinite(at) && Math.abs(Date.now() / 1000 - at) <= OPEN_FRESH_S) {
+        void openProjectInWindow(wanted);
+      }
       return;
     }
     if (event.t === "window.show") {

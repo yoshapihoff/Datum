@@ -150,9 +150,24 @@ function tidy(dir: string, home: string): string {
     ? `~${parent.slice(home.length)}` : parent;
 }
 
+/** Разрешённый путь, а если каталога нет — пустая строка. */
+function realOr(dir: string): string {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return "";
+  }
+}
+
 /** Каталоги проектов: «Без названия» и свои, недавние, открытый сейчас. */
 export function projectDirs(current: string, recent: string[], root: string = untitledRoot()): string[] {
   const found: string[] = [];
+  // Корзина — не проект, и она лежит рядом с «Без названия». Сравнение по
+  // РАЗРЕШЁННОМУ пути: на macOS `/var` и `/private/var` — одно и то же место,
+  // и простое сравнение строк корзину не ловило.
+  const trash = realOr(path.resolve(projectsTrashDir()));
+  const insideTrash = (real: string) => trash !== "" &&
+    (real === trash || real.startsWith(trash + path.sep));
   const add = (dir: string) => {
     let real: string;
     try {
@@ -161,6 +176,7 @@ export function projectDirs(current: string, recent: string[], root: string = un
     } catch {
       return;                                         // нет каталога или это не проект
     }
+    if (insideTrash(real)) return;
     if (!found.includes(real)) found.push(real);
   };
   if (current) add(current);
@@ -174,7 +190,7 @@ export function projectDirs(current: string, recent: string[], root: string = un
   for (const name of names) {
     // Корзина лежит рядом с «Без названия» и по признаку `datum.toml`
     // выглядит проектом — её в списке проектов быть не должно.
-    if (name.startsWith(".") || path.join(root, name) === projectsTrashDir()) continue;
+    if (name.startsWith(".")) continue;
     add(path.join(root, name));
   }
   return found;
@@ -262,8 +278,13 @@ export async function trashProject(dir: string, env: NodeJS.ProcessEnv = process
   // сам каталог корзины — «проект» по одному признаку (в нём есть папки с
   // `datum.toml`), и `rename` уложил бы её внутрь себя. Из-за этого имя
   // росло с каждой попыткой — `2026-…-2026-…-bike-wall-holder`.
-  if (here === path.resolve(root) || here.startsWith(path.resolve(root) + path.sep)) {
-    throw new Error("это корзина Datum, а не проект");
+  const realRoot = realOr(path.resolve(root)) || path.resolve(root);
+  const realHere = realOr(here) || here;
+  if (realHere === realRoot || realHere.startsWith(realRoot + path.sep)) {
+    // Проект УЖЕ в корзине (список подсмотрел старую метку, недавние не
+    // обновились): переносить нечего и некуда — он просто уходит из списка.
+    // Это не ошибка человека, и пугать его нечем.
+    return realHere;
   }
   await fs.promises.mkdir(root, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);

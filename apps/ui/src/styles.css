@@ -407,6 +407,13 @@ button.primary:hover:not(:disabled) {
   background: var(--accent-soft);
   border-color: var(--accent-line);
 }
+/* Подтверждение удаления: красное, а «Отмена» рядом — обычная. */
+.chip-button.danger {
+  color: var(--bad);
+  background: var(--bad-soft);
+  border-color: var(--bad-line);
+}
+.chip-button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: var(--bad); }
 
 .button-row { display: flex; gap: 8px; margin: 10px 0; }
 .button-row > button { flex: 1; min-width: 0; padding-inline: 8px; white-space: nowrap; }
